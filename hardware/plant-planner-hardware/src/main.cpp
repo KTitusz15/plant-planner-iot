@@ -19,8 +19,8 @@ const char* ssid = "Pookie wifi";
 const char* password = "pookiemookie";
 
 // Szerver cím és api kulcs
-const char* serverName = "http://httpbin.org/post"; // Tesztelés miatt
-const char* apiKey = "API_KULCS_TESZT";
+const char* serverName = "https://plant-planner-iot.vercel.app/api/telemetry"; // Tesztelés miatt
+const char* apiKey = "8c8a687b07a05965b9b90f182ee81a84ca3c851783841bfe";
 
 // Időzítő változók (millisec)
 unsigned long previousMillis = 0;
