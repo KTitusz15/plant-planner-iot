@@ -15,16 +15,16 @@ DHT dht(DHTPIN, DHTTYPE);
 BH1750 lightMeter;
 
 // Wi-Fi név és jelszó
-const char* ssid = "Pookie wifi";
+const char* ssid = "Pookie wifi yettel";
 const char* password = "pookiemookie";
 
 // Szerver cím és api kulcs
-const char* serverName = "https://plant-planner-iot.vercel.app/api/telemetry"; // Tesztelés miatt
+const char* serverName = "https://plant-planner-iot-beta.vercel.app/api/telemetry"; // Tesztelés miatt
 const char* apiKey = "8c8a687b07a05965b9b90f182ee81a84ca3c851783841bfe";
 
 // Időzítő változók (millisec)
 unsigned long previousMillis = 0;
-const long timerInterval = 10000; // Most 10 másodperc, az éles verzióban 900000 (15 perc) lesz
+const long timerInterval = 900000; // 15 perc
 
 void setup() {
   Serial.begin(115200);

@@ -1,6 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const rawLimit = Number(searchParams.get("limit") ?? "20");
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500)
+      : 20;
+
+    const client = await clientPromise;
+    const db = client.db("plant_monitor");
+    const collection = db.collection("sensor_readings");
+
+    const readings = await collection
+      .find({})
+      .sort({ recordedAt: -1, _id: -1 })
+      .limit(limit)
+      .toArray();
+
+    return NextResponse.json(
+      {
+        count: readings.length,
+        latest: readings[0] ?? null,
+        readings,
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error("Hiba a /api/telemetry GET végponton:", error);
+    return NextResponse.json(
+      { error: "Internal Server Error" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const apiKey = req.headers.get("x-api-key");
