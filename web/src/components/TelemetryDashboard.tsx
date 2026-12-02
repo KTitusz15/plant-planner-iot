@@ -17,7 +17,11 @@ interface TelemetryResponse {
   count: number;
   latest: SensorReading | null;
   readings: SensorReading[];
+  quietHoursActive?: boolean;
 }
+
+const AUTO_REFRESH_MS = 900_000; // 15 perc (a mérési ciklushoz igazítva)
+const STALE_ON_FOCUS_MS = 300_000; // 5 perc, ha visszaváltasz a fülre
 
 function formatDateTime(isoString: string) {
   const date = new Date(isoString);
@@ -31,19 +35,26 @@ function formatDateTime(isoString: string) {
   });
 }
 
+function isQuietHoursLocal(date = new Date()) {
+  const hour = date.getHours();
+  return hour >= 22 || hour < 6;
+}
+
 function isFieldInvalid(reading: SensorReading | null, field: string) {
   return Boolean(reading?.invalidFields?.includes(field));
 }
 
 export default function TelemetryDashboard() {
   const [data, setData] = useState<TelemetryResponse | null>(null);
+  const [limit, setLimit] = useState<number>(5);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTelemetry = useCallback(async () => {
+  const loadTelemetry = useCallback(async (targetLimit = limit) => {
     try {
       setError(null);
-      const res = await fetch("/api/telemetry?limit=15", {
+      const res = await fetch(`/api/telemetry?limit=${targetLimit}`, {
         cache: "no-store",
       });
 
@@ -53,6 +64,7 @@ export default function TelemetryDashboard() {
 
       const json: TelemetryResponse = await res.json();
       setData(json);
+      setLastSyncedAt(new Date());
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Nem sikerült betölteni az adatokat."
@@ -60,14 +72,42 @@ export default function TelemetryDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [limit]);
 
+  // Kezdeti betöltés + kímélő polling csak látható fülön
   useEffect(() => {
-    loadTelemetry();
-  }, [loadTelemetry]);
+    loadTelemetry(limit);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadTelemetry(limit);
+      }
+    }, AUTO_REFRESH_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const elapsed = lastSyncedAt ? Date.now() - lastSyncedAt.getTime() : Infinity;
+      if (elapsed >= STALE_ON_FOCUS_MS) {
+        loadTelemetry(limit);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [loadTelemetry, limit, lastSyncedAt]);
+
+  const handleToggleHistorySize = () => {
+    const nextLimit = limit === 5 ? 25 : 5;
+    setLimit(nextLimit);
+    loadTelemetry(nextLimit);
+  };
 
   const latest = data?.latest ?? null;
   const readings = data?.readings ?? [];
+  const quietNow = data?.quietHoursActive ?? isQuietHoursLocal();
 
   // Hibás (0-ra cserélt) mérések kiszűrése szenzoronként a grafikonokhoz/átlagokhoz
   const validTempReadings = readings.filter(
@@ -83,7 +123,6 @@ export default function TelemetryDashboard() {
     (r) => !r.invalidFields?.includes("light")
   );
 
-  // Használatra kész szűrt sorozatok (ha később grafikont kötsz be)
   void validTempReadings;
   void validHumidityReadings;
   void validSoilReadings;
@@ -94,27 +133,53 @@ export default function TelemetryDashboard() {
       {/* Fejléc blokk */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-[#1E2621] bg-[#E8EFE9] p-5 shadow-[3px_3px_0px_#1E2621]">
         <div className="space-y-1">
-          <span className="inline-block rounded-lg border border-[#1E2621] bg-[#D5E4D8] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#23382B]">
-            ESP32 // 15M CIKLUS
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-block rounded-lg border border-[#1E2621] bg-[#D5E4D8] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#23382B]">
+              ESP32 // 15M CIKLUS
+            </span>
+            <span className="inline-block rounded-lg border border-[#1E2621] bg-[#F4F2EC] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#334439]">
+              {quietNow ? "ÉJSZAKAI SZÜNET (22–06)" : "AKTÍV (06–22)"}
+            </span>
+          </div>
+
           <h1 className="text-2xl font-bold tracking-tight text-[#1E2621]">
             Növény-monitor telemetria
           </h1>
+
           <p className="text-xs font-medium text-[#47564C]">
             {latest
               ? `Utolsó mérés: ${formatDateTime(latest.recordedAt)}`
               : "Még nincs rögzített mérés"}
+            {lastSyncedAt
+              ? ` · Nézet frissítve: ${formatDateTime(lastSyncedAt.toISOString())}`
+              : ""}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadTelemetry}
-          className="cursor-pointer rounded-xl border-2 border-[#1E2621] bg-[#F4F2EC] px-4 py-2 text-sm font-semibold text-[#1E2621] shadow-[2px_2px_0px_#1E2621] transition hover:bg-[#DCE9DE] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
-        >
-          Frissítés
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleToggleHistorySize}
+            className="cursor-pointer rounded-xl border-2 border-[#1E2621] bg-[#FAF9F5] px-3.5 py-2 text-xs font-semibold text-[#1E2621] shadow-[2px_2px_0px_#1E2621] transition hover:bg-[#E1ECE3] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+          >
+            {limit === 5 ? "Több mérés (25)" : "Kompakt (5)"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => loadTelemetry(limit)}
+            className="cursor-pointer rounded-xl border-2 border-[#1E2621] bg-[#F4F2EC] px-4 py-2 text-sm font-semibold text-[#1E2621] shadow-[2px_2px_0px_#1E2621] transition hover:bg-[#DCE9DE] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+          >
+            Frissítés
+          </button>
+        </div>
       </div>
+
+      {quietNow && (
+        <div className="rounded-xl border-2 border-[#1E2621] bg-[#E3EDE5] px-4 py-3 text-xs font-medium text-[#24382B]">
+          22:00 és 06:00 között éjszakai szünet van — a szenzorok ilyenkor nem küldenek új mérést, a legutóbbi adat marad látható.
+        </div>
+      )}
 
       {loading && (
         <div className="rounded-xl border-2 border-[#1E2621] bg-[#FAF9F5] p-4 text-sm font-medium text-[#47564C]">

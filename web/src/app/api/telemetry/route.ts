@@ -3,6 +3,17 @@ import clientPromise from "@/lib/mongodb";
 
 export const dynamic = "force-dynamic";
 
+function isQuietHoursBudapest(date = new Date()): boolean {
+  const hourStr = new Intl.DateTimeFormat("hu-HU", {
+    timeZone: "Europe/Budapest",
+    hour: "2-digit",
+    hour12: false,
+  }).format(date);
+
+  const hour = Number(hourStr);
+  return Number.isFinite(hour) && (hour >= 22 || hour < 6);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -26,6 +37,7 @@ export async function GET(req: NextRequest) {
         count: readings.length,
         latest: readings[0] ?? null,
         readings,
+        quietHoursActive: isQuietHoursBudapest(),
       },
       { status: 200 }
     );
@@ -50,6 +62,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (isQuietHoursBudapest()) {
+      return NextResponse.json(
+        {
+          message: "Éjszakai szünet (22:00–06:00), mérés nem került mentésre",
+          skipped: true,
+        },
+        { status: 200 }
+      );
+    }
+
     const body = await req.json();
     const { temperature, humidity, soilMoisture, light } = body;
 
@@ -70,7 +92,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // A 0 értékeket hibás/érvénytelen (ignorálandó) mérésként jelöljük a dokumentumban
     const invalidFields: string[] = [];
     if (temperature === 0) invalidFields.push("temperature");
     if (humidity === 0) invalidFields.push("humidity");
