@@ -70,6 +70,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // A 0 értékeket hibás/érvénytelen (ignorálandó) mérésként jelöljük a dokumentumban
+    const invalidFields: string[] = [];
+    if (temperature === 0) invalidFields.push("temperature");
+    if (humidity === 0) invalidFields.push("humidity");
+    if (soilMoisture === 0) invalidFields.push("soilMoisture");
+    if (light === 0) invalidFields.push("light");
+
     const client = await clientPromise;
     const db = client.db("plant_monitor");
     const collection = db.collection("sensor_readings");
@@ -79,6 +86,8 @@ export async function POST(req: NextRequest) {
       humidity,
       soilMoisture,
       light,
+      hasInvalidSensor: invalidFields.length > 0,
+      invalidFields,
       recordedAt: new Date(),
     };
 
@@ -88,6 +97,7 @@ export async function POST(req: NextRequest) {
       {
         message: "Szenzoradat sikeresen elmentve",
         insertedId: insertResult.insertedId,
+        invalidFields,
       },
       { status: 201 }
     );
