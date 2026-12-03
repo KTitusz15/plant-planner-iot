@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface SensorReading {
   _id: string;
@@ -50,29 +50,35 @@ export default function TelemetryDashboard() {
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const lastSyncedRef = useRef<number>(0);
 
-  const loadTelemetry = useCallback(async (targetLimit = limit) => {
-    try {
-      setError(null);
-      const res = await fetch(`/api/telemetry?limit=${targetLimit}`, {
-        cache: "no-store",
-      });
+  const loadTelemetry = useCallback(
+    async (targetLimit = limit) => {
+      try {
+        setError(null);
+        const res = await fetch(`/api/telemetry?limit=${targetLimit}`, {
+          cache: "no-store",
+        });
 
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const json: TelemetryResponse = await res.json();
+        setData(json);
+        const now = Date.now();
+        lastSyncedRef.current = now;
+        setLastSyncedAt(new Date(now));
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Nem sikerült betölteni az adatokat."
+        );
+      } finally {
+        setLoading(false);
       }
-
-      const json: TelemetryResponse = await res.json();
-      setData(json);
-      setLastSyncedAt(new Date());
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Nem sikerült betölteni az adatokat."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [limit]);
+    },
+    [limit]
+  );
 
   // Kezdeti betöltés + kímélő polling csak látható fülön
   useEffect(() => {
@@ -86,7 +92,9 @@ export default function TelemetryDashboard() {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "visible") return;
-      const elapsed = lastSyncedAt ? Date.now() - lastSyncedAt.getTime() : Infinity;
+      const elapsed = lastSyncedRef.current
+        ? Date.now() - lastSyncedRef.current
+        : Infinity;
       if (elapsed >= STALE_ON_FOCUS_MS) {
         loadTelemetry(limit);
       }
@@ -97,7 +105,7 @@ export default function TelemetryDashboard() {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [loadTelemetry, limit, lastSyncedAt]);
+  }, [loadTelemetry, limit]);
 
   const handleToggleHistorySize = () => {
     const nextLimit = limit === 5 ? 25 : 5;
