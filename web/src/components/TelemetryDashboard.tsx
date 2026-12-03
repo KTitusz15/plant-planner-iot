@@ -21,7 +21,7 @@ interface TelemetryResponse {
 }
 
 const AUTO_REFRESH_MS = 900_000; // 15 perc (a mérési ciklushoz igazítva)
-const STALE_ON_FOCUS_MS = 300_000; // 5 perc, ha visszaváltasz a fülre
+const STALE_ON_FOCUS_MS = 300_000; // 5 perc, ha aktív a honlap
 
 function formatDateTime(isoString: string) {
   const date = new Date(isoString);
