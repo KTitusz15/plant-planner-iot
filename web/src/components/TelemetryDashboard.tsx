@@ -41,6 +41,7 @@ function isQuietHoursLocal(date = new Date()) {
 }
 
 function isFieldInvalid(reading: SensorReading | null, field: string) {
+  if (field === "light") return false;
   return Boolean(reading?.invalidFields?.includes(field));
 }
 
@@ -127,9 +128,7 @@ export default function TelemetryDashboard() {
   const validSoilReadings = readings.filter(
     (r) => !r.invalidFields?.includes("soilMoisture")
   );
-  const validLightReadings = readings.filter(
-    (r) => !r.invalidFields?.includes("light")
-  );
+  const validLightReadings = readings;
 
   void validTempReadings;
   void validHumidityReadings;
@@ -242,9 +241,7 @@ export default function TelemetryDashboard() {
               Fényerő
             </p>
             <p className="mt-2 text-2xl font-bold tabular-nums text-[#1E2621]">
-              {isFieldInvalid(latest, "light")
-                ? "Hibás (0)"
-                : `${latest.light.toFixed(1)} lx`}
+              {`${latest.light.toFixed(1)} lx`}
             </p>
           </div>
         </div>
@@ -292,9 +289,7 @@ export default function TelemetryDashboard() {
                       : `${item.soilMoisture}`}
                   </td>
                   <td className="px-4 py-2.5">
-                    {isFieldInvalid(item, "light")
-                      ? "0 (hibás)"
-                      : `${item.light.toFixed(1)} lx`}
+                    {`${item.light.toFixed(1)} lx`}
                   </td>
                 </tr>
               ))}

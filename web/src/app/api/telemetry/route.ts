@@ -96,7 +96,6 @@ export async function POST(req: NextRequest) {
     if (temperature === 0) invalidFields.push("temperature");
     if (humidity === 0) invalidFields.push("humidity");
     if (soilMoisture === 0) invalidFields.push("soilMoisture");
-    if (light === 0) invalidFields.push("light");
 
     const client = await clientPromise;
     const db = client.db("plant_monitor");
